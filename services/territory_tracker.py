@@ -65,6 +65,8 @@ def format_timedelta(td: timedelta) -> str:
 
 
 def normalize_territories(data: dict) -> dict:
+    if not isinstance(data, dict):
+        return {}
     if isinstance(data.get("territories"), dict):
         data = data["territories"]
 
@@ -77,9 +79,11 @@ def normalize_territories(data: dict) -> dict:
             name, prefix = guild.get("name"), guild.get("prefix")
         else:
             name, prefix = guild, info.get("guildPrefix")
+        if not isinstance(name, str) or not name:
+            continue
         output[territory] = {
             "territory": territory,
-            "guild": name or "None",
+            "guild": name,
             "guildPrefix": prefix or "None",
             "acquired": info["acquired"],
         }
@@ -103,19 +107,18 @@ def fetch_territory_data() -> dict:
 def ours_q(territory):
     return territory.get("guild") == "Titans Valor" or territory.get("guildPrefix") == "ANO"
 
+def acquired_at(territory):
+    acquired = datetime.fromisoformat(territory["acquired"])
+    return acquired if acquired.tzinfo is not None else acquired.replace(tzinfo=timezone.utc)
 
 def merge_territory_snapshots(previous, current):
     merged = dict(previous)
     for territory, info in current.items():
         try:
-            acquired = datetime.fromisoformat(info["acquired"])
-            if acquired.tzinfo is None:
-                acquired = acquired.replace(tzinfo=timezone.utc)
+            acquired = acquired_at(info)
             old = previous.get(territory)
             if old:
-                old_acquired = datetime.fromisoformat(old["acquired"])
-                if old_acquired.tzinfo is None:
-                    old_acquired = old_acquired.replace(tzinfo=timezone.utc)
+                old_acquired = acquired_at(old)
                 if acquired < old_acquired or (acquired == old_acquired and info.get("guild") != old.get("guild")):
                     continue
             merged[territory] = info
@@ -132,7 +135,7 @@ def create_terrchange_embed(old_territory, new_territory, for_ano: bool = False,
     embed.add_field(name="Previous Owner", value=f"{old_territory['guild']} ({old_territory['guildPrefix']})", inline=True)
     embed.add_field(name="New Owner", value=f"{new_territory['guild']} ({new_territory['guildPrefix']})", inline=True)
     embed.add_field(name="\u200b", value="\u200b", inline=True)
-    held_time = datetime.fromisoformat(new_territory["acquired"]) - datetime.fromisoformat(old_territory["acquired"])
+    held_time = acquired_at(new_territory) - acquired_at(old_territory)
     held_time_str = format_timedelta(held_time)
     embed.add_field(name="Held for", value=held_time_str, inline=True)
     embed.add_field(name="FFA Territory", value="Yes" if new_territory["territory"] in FFA_TERRITORIES else "No", inline=True)
@@ -220,10 +223,7 @@ class TerritoryTrackerService(commands.Cog):
         changed_territories = []
         for territory, info in updated_data.items():
             old = self.territory_data.get(territory)
-            acquired = datetime.fromisoformat(info["acquired"])
-            if acquired.tzinfo is None:
-                acquired = acquired.replace(tzinfo=timezone.utc)
-            if old is not None and old.get("guild") != info.get("guild") and acquired >= cutoff:
+            if old is not None and old.get("guild") != info.get("guild") and acquired_at(info) >= cutoff:
                 changed_territories.append(info)
             #Turn this into a system where we can store what guilds deem as "their pingable territories" or "their reclaim ones"
             #and store that in the backend we could make this distributable, kinda fine to implement will just need forced refreshes and stuff i guess
