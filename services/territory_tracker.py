@@ -1,6 +1,6 @@
 import asyncio, logging, discord, requests
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from discord.ext import commands, tasks
 
 from core.config import Config
@@ -104,6 +104,26 @@ def ours_q(territory):
     return territory.get("guild") == "Titans Valor" or territory.get("guildPrefix") == "ANO"
 
 
+def merge_territory_snapshots(previous, current):
+    merged = dict(previous)
+    for territory, info in current.items():
+        try:
+            acquired = datetime.fromisoformat(info["acquired"])
+            if acquired.tzinfo is None:
+                acquired = acquired.replace(tzinfo=timezone.utc)
+            old = previous.get(territory)
+            if old:
+                old_acquired = datetime.fromisoformat(old["acquired"])
+                if old_acquired.tzinfo is None:
+                    old_acquired = old_acquired.replace(tzinfo=timezone.utc)
+                if acquired < old_acquired or (acquired == old_acquired and info.get("guild") != old.get("guild")):
+                    continue
+            merged[territory] = info
+        except (KeyError, TypeError, ValueError):
+            logging.warning("Territory Tracker loop error")
+    return merged
+
+
 def create_terrchange_embed(old_territory, new_territory, for_ano: bool = False, highlight_red: bool = False):
     embed = discord.Embed(
         title=f"Territory Captured: {new_territory['territory']}", 
@@ -125,7 +145,8 @@ def create_terrchange_embed(old_territory, new_territory, for_ano: bool = False,
 class TerritoryTrackerService(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self.territory_data = fetch_territory_data()
+        self.territory_data = merge_territory_snapshots({}, fetch_territory_data())
+        self.last_snapshot_at = datetime.now(timezone.utc)
         self.reclaimused = any(
             territory in self.territory_data and not ours_q(self.territory_data[territory])
             for territory in OURS
@@ -156,10 +177,19 @@ class TerritoryTrackerService(commands.Cog):
         updated_data = await asyncio.to_thread(fetch_territory_data)
         if not updated_data:
             logging.warning("Territory Tracker: no data fetched, keeping previous snapshot")
+            self.ownedsince = None
             return
 
+        observed_at = datetime.now(timezone.utc)
+        raw_data = updated_data
+        updated_data = merge_territory_snapshots(self.territory_data, updated_data)
+        cutoff = max(self.last_snapshot_at - timedelta(minutes=2), observed_at - timedelta(minutes=5))
+        self.last_snapshot_at = observed_at
+
         all_reclaim_targets_owned = all(
-            territory in updated_data and ours_q(updated_data[territory])
+            territory in raw_data
+            and raw_data[territory] == updated_data.get(territory)
+            and ours_q(updated_data[territory])
             for territory in OURS
         )
         if not all_reclaim_targets_owned:
@@ -190,7 +220,10 @@ class TerritoryTrackerService(commands.Cog):
         changed_territories = []
         for territory, info in updated_data.items():
             old = self.territory_data.get(territory)
-            if old is not None and old.get("guild") != info.get("guild"):
+            acquired = datetime.fromisoformat(info["acquired"])
+            if acquired.tzinfo is None:
+                acquired = acquired.replace(tzinfo=timezone.utc)
+            if old is not None and old.get("guild") != info.get("guild") and acquired >= cutoff:
                 changed_territories.append(info)
             #Turn this into a system where we can store what guilds deem as "their pingable territories" or "their reclaim ones"
             #and store that in the backend we could make this distributable, kinda fine to implement will just need forced refreshes and stuff i guess
