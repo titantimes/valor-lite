@@ -20,6 +20,9 @@ class Config:
 
     HYPIXEL_API_KEY = os.getenv("HYPIXEL_API_KEY")
     WYNN_API_KEY = os.getenv("WYNN_API_KEY")
+    WYNN_API_KEYS = list(dict.fromkeys(
+        key.strip() for key in os.getenv("WYNN_API_KEYS", "").replace("\n", ",").split(",") if key.strip()
+    )) or ([WYNN_API_KEY] if WYNN_API_KEY else [])
 
     #json array in .env
     ANO_COMMANDS_GUILD_IDS = json.loads(os.getenv("ANO_COMMANDS_GUILD_IDS"))

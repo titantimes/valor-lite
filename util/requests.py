@@ -1,4 +1,4 @@
-import requests, logging, aiohttp, asyncio, os, time
+import requests, logging, aiohttp, asyncio, os, time, math
 
 from io import BytesIO
 from requests.exceptions import RequestException
@@ -12,14 +12,62 @@ DEFAULT_HEADERS = {
 
 BUST_API_URL = "https://visage.surgeplay.com/bust/"
 
+class WynnKeyPool:
+    def __init__(self, keys):
+        self.keys = keys
+        self.cursor = 0
+        self.cooldowns = {}
+        self.lock = asyncio.Lock()
+
+    async def next_key(self):
+        if not self.keys:
+            return None
+
+        while True:
+            async with self.lock:
+                now = time.monotonic()
+                for _ in self.keys:
+                    key = self.keys[self.cursor]
+                    self.cursor = (self.cursor + 1) % len(self.keys)
+                    if self.cooldowns.get(key, 0) <= now:
+                        return key
+                wait = max(0, min(self.cooldowns[key] for key in self.keys) - now)
+            await asyncio.sleep(wait)
+
+    async def cooldown(self, key, response):
+        wait = 3.0
+        for header in ("RateLimit-Reset", "Retry-After"):
+            try:
+                value = float(response.headers.get(header, ""))
+                if math.isfinite(value) and value >= 0:
+                    wait = max(value, 3.0)
+                    break
+            except (TypeError, ValueError):
+                pass
+        async with self.lock:
+            self.cooldowns[key] = max(self.cooldowns.get(key, 0), time.monotonic() + wait)
+
+
+wynn_key_pool = WynnKeyPool(config.WYNN_API_KEYS)
+
 async def request(url: str, headers: dict = None, return_type: str = "json", use_wynn_auth: bool = False):
     all_headers = {**DEFAULT_HEADERS, **(headers or {})}
 
-    if use_wynn_auth:
-        all_headers['Authorization'] = f"Bearer {config.WYNN_API_KEY}"
-
     try:
-        res = requests.get(url, headers=all_headers)
+        if use_wynn_auth:
+            for attempt in range(max(3, len(wynn_key_pool.keys))):
+                key = await wynn_key_pool.next_key()
+                request_headers = dict(all_headers)
+                if key:
+                    request_headers['Authorization'] = f"Bearer {key}"
+                res = await asyncio.to_thread(requests.get, url, headers=request_headers, timeout=10)
+                if res.status_code != 429 or not key:
+                    break
+                await wynn_key_pool.cooldown(key, res)
+                if attempt + 1 == max(3, len(wynn_key_pool.keys)):
+                    break
+        else:
+            res = requests.get(url, headers=all_headers)
         res.raise_for_status()
 
         if return_type == "json":
