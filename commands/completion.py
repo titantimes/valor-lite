@@ -94,6 +94,9 @@ class Completion(commands.Cog):
         await interaction.response.defer()
 
         data = await request(f"https://api.wynncraft.com/v3/player/{username}?fullResult", use_wynn_auth=True)
+        if data is None:
+            return await interaction.followup.send(embed=ErrorEmbed("Could not get player data from Wynncraft (rate limit). Please try again later."))
+
         characters = data["characters"] 
         rank = data["supportRank"]  
         if SUPPORT_RANK_SLOTS.get(rank, 5) < len(characters): 
