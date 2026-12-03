@@ -78,7 +78,7 @@ class GRaids(commands.Cog):
                 return await interaction.followup.send(embed=ErrorEmbed("No valid UUIDs provided."))
 
             template_query = '''
-SELECT ROW_NUMBER() OVER(ORDER BY raid_cnt DESC) AS `raid_cnt`, name, guild, raid_cnt
+SELECT ROW_NUMBER() OVER(ORDER BY raid_cnt DESC) AS `rank`, name, guild, raid_cnt
 FROM (
     SELECT B.name, A.guild, SUM(A.num_raids) AS raid_cnt
     FROM guild_raid_records A
