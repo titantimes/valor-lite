@@ -1,3 +1,5 @@
+import re
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -5,7 +7,7 @@ from discord.ext import commands
 from core.antispam import rate_limit_check
 from util.embeds import ErrorEmbed
 from util.mappings import EMOJI_MAP, ITEM_TO_EMOJI_MAP, ASPECT_TO_EMOJI_MAP, WARD_TO_EMOJI_MAP
-from util.requests import request_with_csrf
+from util.requests import request, request_with_csrf
 
 
 class Pools(commands.Cog):
@@ -14,7 +16,8 @@ class Pools(commands.Cog):
 
     LOOT_POOL_NAME_MAP = {
         "silent_expanse": "Silent Expanse",
-        "canyon_of_the_lost": "Canyon of the Lost",
+        "canyon_north": "Canyon of the Lost (North)",
+        "canyon_south": "Canyon of the Lost (South)",
         "corkus": "Corkus",
         "sky_islands": "Sky Islands",
         "molten_heights": "Molten Heights",
@@ -24,7 +27,8 @@ class Pools(commands.Cog):
 
     LOOT_POOL_API_MAP = {
         "silent_expanse": "SE",
-        "canyon_of_the_lost": "Canyon",
+        "canyon_north": "NCotlCamp1",
+        "canyon_south": "SCotlCamp1",
         "corkus": "Corkus",
         "sky_islands": "Sky",
         "molten_heights": "Molten",
@@ -51,17 +55,57 @@ class Pools(commands.Cog):
     BASE_URL = "https://nori.fish"
     TOKEN_URL = f"{BASE_URL}/api/tokens"
     LOOTPOOL_URL = f"{BASE_URL}/api/lootpool"
+    CAMPS_URL = "https://api.wynncraft.com/v3/map/camps"
     ASPECTPOOL_URL = f"{BASE_URL}/api/aspects"
     LOOTRUN_ICON_URL = "https://static.wikia.nocookie.net/wynncraft_gamepedia_en/images/f/f0/LootrunUpdateIcon.png/revision/latest"
     ASPECT_ICON_URL = "https://nori.fish/resources/aspect.gif"
 
 
 
+    async def buildCanyonPools(self):
+        camps = await request(self.CAMPS_URL, use_wynn_auth=True)
+        if not isinstance(camps, list):
+            return {}
+
+        pools = {}
+        for camp in camps:
+            if not isinstance(camp, dict) or camp.get("internalName") not in ("NCotlCamp1", "SCotlCamp1"):
+                continue
+            if not isinstance(camp.get("rewards"), list):
+                continue
+
+            pool = {rarity: [] for rarity in ("Mythic", "Fabled", "Legendary", "Rare", "Unique", "Misc")}
+            shiny = None
+            for reward in camp["rewards"]:
+                name = re.sub(r"\u00a7[0-9a-fk-or]", "", reward["name"], flags=re.IGNORECASE)
+                if reward.get("shiny"):
+                    shiny = {"Item": name}
+                elif reward.get("type") == "WARD" or name.startswith("CORKIAN "):
+                    pool["Mythic"].append(name.title() if name.startswith("CORKIAN ") else name)
+                else:
+                    rarity = reward.get("tier", "").title()
+                    pool[rarity if rarity in pool else "Misc"].append(name)
+            if shiny:
+                pool["Shiny"] = shiny
+            pools[camp["internalName"]] = pool
+        return pools
+
     async def build_loot_embed(self, pool_key: str | None = None) -> discord.Embed | ErrorEmbed:
-        response = await request_with_csrf(self.TOKEN_URL, self.LOOTPOOL_URL)
-        if not isinstance(response, dict) or not isinstance(response.get("Loot"), dict) or not response["Loot"]:
-            return ErrorEmbed("Loot pool data is unavailabel")
-        data = response["Loot"]
+        iscanyon = pool_key in ("canyon_north", "canyon_south")
+        data = {}
+        if pool_key is None or not iscanyon or pool_key == "canyon_south":
+            response = await request_with_csrf(self.TOKEN_URL, self.LOOTPOOL_URL)
+            if not isinstance(response, dict) or not isinstance(response.get("Loot"), dict) or not response["Loot"]:
+                if not iscanyon:
+                    return ErrorEmbed("Loot pool data is unavailabel")
+            else:
+                data.update(response["Loot"])
+        if pool_key is None or iscanyon:
+            data.update(await self.buildCanyonPools())
+            south = data.get("SCotlCamp1", {}).get("Shiny")
+            oldshiny = data.get("Canyon", {}).get("Shiny")
+            if south and oldshiny and south["Item"] == oldshiny.get("Item") and oldshiny.get("Tracker"):
+                south["Tracker"] = oldshiny["Tracker"]
 
         if pool_key is None:
             embed = discord.Embed(
@@ -73,6 +117,8 @@ class Pools(commands.Cog):
                 api_name = self.LOOT_POOL_API_MAP[key]
                 pool = data.get(api_name)
                 if not pool:
+                    if key in ("canyon_north", "canyon_south"):
+                        embed.add_field(name=f"{name} Mythics", value="Loot pool data unavailable.", inline=False)
                     continue
 
                 field = ""
@@ -81,7 +127,8 @@ class Pools(commands.Cog):
 
                 if shiny:
                     icon = EMOJI_MAP.get(ITEM_TO_EMOJI_MAP.get(shiny['Item']), "")
-                    field += f"- {EMOJI_MAP['shiny']}{icon} **Shiny** {shiny['Item']} (Tracker: {shiny['Tracker']})\n"
+                    tracker = f" (Tracker: {shiny['Tracker']})" if shiny.get("Tracker") else ""
+                    field += f"- {EMOJI_MAP['shiny']}{icon} **Shiny** {shiny['Item']}{tracker}\n"
 
                 for item in mythics:
                     emoji_id = ITEM_TO_EMOJI_MAP.get(item) or WARD_TO_EMOJI_MAP.get(item) or ""
@@ -99,7 +146,7 @@ class Pools(commands.Cog):
             return ErrorEmbed(f"Loot pool data for {api_name} not found.")
 
         embed = discord.Embed(
-            title=f"Loot Pool: {api_name}",
+            title=f"Loot Pool: {self.LOOT_POOL_NAME_MAP[pool_key] if iscanyon else api_name}",
             color=discord.Colour.from_rgb(74, 86, 219)
         )
 
@@ -109,7 +156,8 @@ class Pools(commands.Cog):
         text = ""
         if shiny:
             icon = EMOJI_MAP.get(ITEM_TO_EMOJI_MAP.get(shiny['Item']), "")
-            text += f"- {EMOJI_MAP['shiny']}{icon} **Shiny** {shiny['Item']} (Tracker: {shiny['Tracker']})\n"
+            tracker = f" (Tracker: {shiny['Tracker']})" if shiny.get("Tracker") else ""
+            text += f"- {EMOJI_MAP['shiny']}{icon} **Shiny** {shiny['Item']}{tracker}\n"
         for item in mythics:
             emoji_id = ITEM_TO_EMOJI_MAP.get(item) or WARD_TO_EMOJI_MAP.get(item) or ""
             icon = EMOJI_MAP.get(emoji_id, "")
