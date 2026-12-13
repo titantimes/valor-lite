@@ -2,8 +2,10 @@ import asyncio, logging, discord, requests
 
 from datetime import datetime, timedelta, timezone
 from discord.ext import commands, tasks
+from pymysql.err import MySQLError
 
 from core.config import Config
+from database import Database
 from util.mappings import FFA_TERRITORIES
 
 
@@ -228,6 +230,17 @@ class TerritoryTrackerService(commands.Cog):
             #Turn this into a system where we can store what guilds deem as "their pingable territories" or "their reclaim ones"
             #and store that in the backend we could make this distributable, kinda fine to implement will just need forced refreshes and stuff i guess
         if changed_territories:
+            seasonactive = False
+            try:
+                currentts = observed_at.timestamp()
+                seasonactive = await Database.fetchrow(
+                    "SELECT 1 AS active FROM season_list "
+                    "WHERE season_name REGEXP '^season[0-9]+$' "
+                    "AND start_time <= %s AND end_time >= %s LIMIT 1",
+                    (currentts, currentts),
+                ) is not None
+            except (MySQLError, OSError, asyncio.TimeoutError):
+                logging.exception("Territory Tracker: season lookup failed; suppressing reclaim pings")
             channel = self.bot.get_channel(Config.TERRITORY_TRACKER_CHANNEL_ID)
             ano_channel = self.bot.get_channel(Config.ANO_TERRITORY_TRACKER_CHANNEL_ID)
             for territory in changed_territories:
@@ -246,7 +259,8 @@ class TerritoryTrackerService(commands.Cog):
                         and asyncio.get_running_loop().time() - self.reclaim_first_alert_at >= 3600
                     )
                     ping_role = (
-                        reclaim_loss
+                        seasonactive
+                        and reclaim_loss
                         and (not self.reclaimused or (new_attacker and hour_elapsed))
                         and Config.ANO_RECLAIM_ALERT_ROLE_ID
                     )
