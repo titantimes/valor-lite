@@ -83,7 +83,7 @@ class TimeTrialLeaderboardView(discord.ui.View):
         super().__init__(timeout=180)
         self.userid = userid
         self.trial = trial
-        self.count = count
+        self.count = min(count, 100)
         self.page = 0
         self.isfancy = SettingsManager("user", userid).get("preferred_leaderboard_output_type") == "image"
 
@@ -130,7 +130,7 @@ class TimeTrialLeaderboardView(discord.ui.View):
                 [value[1:] for value in values], 0,
                 value_headers=headers[2:], rank_values=[row["ranking"] for row in rows],
             )
-            return {"content": f"{self.trial} - Time Trial | {footer}", "embed": None, "attachments": [board]}
+            return {"content": None, "embed": None, "attachments": [board]}
         embed = TextTableEmbed(
             headers, values,
             title=f"{self.trial} - Time Trial",
