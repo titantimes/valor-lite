@@ -66,9 +66,9 @@ async def show_total_progress(stats: dict, max_characters: int, rows: list = Non
     for prof in ["Alchemism", "Armouring", "Cooking", "Jeweling", "Scribing", "Tailoring", "Weaponsmithing", "Woodworking"]:
         sections.append(await section(prof, stats[prof], MAX_STATS["crafting"] * max_characters, purple))
 
-    sections.append(await section("Main Quests", stats["Quests"], 158 * max_characters, green))
+    sections.append(await section("Main Quests", stats["Quests"], 159 * max_characters, green))
     sections.append(await section("Slaying Mini-Quests", stats["Slaying Mini-Quests"], 35 * max_characters, green))
-    sections.append(await section("Gathering Mini-Quests", stats["Gathering Mini-Quests"], 110 * max_characters, green))
+    sections.append(await section("Gathering Mini-Quests", stats["Gathering Mini-Quests"], 111 * max_characters, green))
     sections.append(await section("Discoveries", stats["Discoveries"], (121 + 553) * max_characters, green))
     sections.append(await section("World Events", stats["World Events"], 70 * max_characters, green))
     sections.append(await section("Lootruns", stats["Lootruns"], 8 * max_characters, green))
