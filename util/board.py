@@ -811,7 +811,7 @@ def buildTimeTrialProfile(username, avatar, trials, ranks, aggregate, overallran
     ranktext = f"#{overallrank:,}" if overallrank is not None else "Pending" if complete else "Unranked"
     draw.text((34, 151), ranktext, font=rankfont, fill=cyan, anchor="lt")
     draw.text((548, 157), formatTime(aggregate) if aggregate is not None else "--", font=large, fill=white, anchor="rt")
-    description = "Sum of all 19 account-best times" if aggregate is not None else "Awaiting tracker update" if complete else "Complete all 19 trials to rank"
+    description = "Aggregate best times !!" if aggregate is not None else "Awaiting tracker update" if complete else "Complete all 19 trials to rank"
     draw.text((34, 224), description, font=small, fill=muted)
 
     draw.rounded_rectangle((586, 120, 886, 250), radius=12, fill=panel)
