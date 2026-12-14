@@ -71,6 +71,7 @@ async def show_total_progress(stats: dict, max_characters: int, rows: list = Non
     sections.append(await section("Gathering Mini-Quests", stats["Gathering Mini-Quests"], 110 * max_characters, green))
     sections.append(await section("Discoveries", stats["Discoveries"], (121 + 553) * max_characters, green))
     sections.append(await section("World Events", stats["World Events"], 70 * max_characters, green))
+    sections.append(await section("Time Trials", stats["Time Trials"], 19 * max_characters, green))
     sections.append(await section("Lootruns", stats["Lootruns"], 8 * max_characters, green))
     sections.append(await section("Caves", stats["Caves"], 201 * max_characters, green))
     sections.append(await section("Unique Dungeons", stats["Unique Dungeon Completions"], 18 * max_characters, green))
@@ -124,6 +125,7 @@ class Completion(commands.Cog):
             "Gathering Mini-Quests": 0,
             "Discoveries": 0,
             "World Events": 0,
+            "Time Trials": 0,
             "Lootruns": 0,
             "Caves": 0,
             "Unique Dungeon Completions": 0,
@@ -147,6 +149,8 @@ class Completion(commands.Cog):
                         val = char.get("discoveries", 0)
                     elif stat == "World Events":
                         val = char.get("worldEvents", 0)
+                    elif stat == "Time Trials":
+                        val = len(char.get("timeTrials", {}).get("list", {}))
                     elif stat == "Lootruns":
                         val = char.get("lootruns", 0)
                     elif stat == "Caves":
