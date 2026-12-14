@@ -785,6 +785,7 @@ def buildTimeTrialProfile(username, avatar, trials, ranks, aggregate, overallran
     small = ImageFont.truetype(_resolve_font_path(), 15)
     title = ImageFont.truetype(_resolve_font_path(), 29)
     large = ImageFont.truetype(_resolve_font_path(), 36)
+    rankfont = ImageFont.truetype(_resolve_font_path(), 44)
     background = (27, 31, 39)
     panel = (40, 45, 55)
     white = (237, 241, 245)
@@ -797,17 +798,19 @@ def buildTimeTrialProfile(username, avatar, trials, ranks, aggregate, overallran
         draw.rounded_rectangle((14, 14, 886, 104), radius=12, fill=panel)
         portrait = avatar.resize((72, 72))
         image.paste(portrait, (25, 23), portrait)
-        draw.text((110, 29), username, font=title, fill=white)
-        draw.text((112, 67), subtitle, font=small, fill=muted)
+        if subtitle:
+            draw.text((110, 29), username, font=title, fill=white)
+            draw.text((112, 67), subtitle, font=small, fill=muted)
+        else:
+            draw.text((110, 59), username, font=large, fill=white, anchor="lm")
         return draw
 
     overview = Image.new("RGBA", (900, 550), background)
-    draw = header(overview, "TIME TRIAL PROFILE  /  ACCOUNT BESTS")
+    draw = header(overview, None)
     draw.rounded_rectangle((14, 120, 570, 250), radius=12, fill=panel)
-    draw.text((34, 137), "OVERALL  /  TRACKED PLAYERS", font=small, fill=muted)
     ranktext = f"#{overallrank:,}" if overallrank is not None else "Pending" if complete else "Unranked"
-    draw.text((34, 171), ranktext, font=large, fill=cyan)
-    draw.text((548, 183), formatTime(aggregate) if aggregate is not None else "--", font=title, fill=white, anchor="ra")
+    draw.text((34, 151), ranktext, font=rankfont, fill=cyan, anchor="lt")
+    draw.text((548, 157), formatTime(aggregate) if aggregate is not None else "--", font=large, fill=white, anchor="rt")
     description = "Sum of all 19 account-best times" if aggregate is not None else "Awaiting tracker update" if complete else "Complete all 19 trials to rank"
     draw.text((34, 224), description, font=small, fill=muted)
 
