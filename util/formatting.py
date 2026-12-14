@@ -1,6 +1,10 @@
 import math
 
 
+def formatTime(milliseconds: int) -> str:
+    minutes, remainder = divmod(milliseconds, 60000)
+    seconds, fraction = divmod(remainder, 1000)
+    return f"{minutes}:{seconds:02}.{fraction:03}"
 
 def human_format(number):
     units = ['', 'K', 'M', 'B', 'T']

@@ -7,7 +7,7 @@ from core.antispam import rate_limit_check
 from util.embeds import ErrorEmbed
 from util.board import CompletionBoardView, buildCompletionBoard
 from util.requests import request
-from util.mappings import MAX_STATS, SUPPORT_RANK_SLOTS
+from util.mappings import MAX_STATS, getMaxCharacters
 
 async def get_colored_percentage(percent: float) -> str:
     green = "\033[1;32m"
@@ -99,11 +99,7 @@ class Completion(commands.Cog):
             return await interaction.followup.send(embed=ErrorEmbed("Could not get player data from Wynncraft (rate limit). Please try again later."))
 
         characters = data["characters"] 
-        rank = data["supportRank"]  
-        if SUPPORT_RANK_SLOTS.get(rank, 5) < len(characters): 
-            max_chars = len(characters)
-        else:
-            max_chars = SUPPORT_RANK_SLOTS.get(rank, 5)  
+        max_chars = getMaxCharacters(data["supportRank"], characters)
 
         totals = {
             "Level": 0,

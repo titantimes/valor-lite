@@ -192,6 +192,21 @@ SUPPORT_RANK_SLOTS = {
     "champion": 15
 }
 
+TIME_TRIALS = (
+    "Abyssal Aerobatics", "Autumnal Athletics", "Black Road Runaround",
+    "Bremmyn Bustle", "Citadel Sweep", "Dash Across the Dunes",
+    "Fast-Paced Pilgrimage", "Hazardous Hike", "Hyloch Hustle",
+    "Lexdale Lumber", "Llevigar Leg Day", "Mistwood March",
+    "Passing Past Pirates", "Rush Around the Ruins", "Sky-High Soar",
+    "South Canyon Competition", "Stygian Sprint", "Swampyard Scramble",
+    "Volcanic Venture",
+)
+TIME_TRIAL_MEDALS = {1: "B", 2: "A", 3: "S", 4: "S+"}
+
+
+def getMaxCharacters(rank, characters):
+    return max(SUPPORT_RANK_SLOTS.get(rank, 5), len(characters))
+
 # Maps base classes to their reskinned variants
 CLASS_RESKINS_MAP = {
     "ARCHER": "HUNTER",

@@ -54,6 +54,7 @@ class ValorBot(commands.Bot):
             "commands.settings",
             "commands.sus",
             "commands.tickets",
+            "commands.timetrial",
             "commands.uniform",
             "commands.uptime",
             "commands.utilities",

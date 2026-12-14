@@ -3,8 +3,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 from core.settings import SettingsManager
 from util.embeds import TextTableEmbed, PaginatedTextTable
+from util.formatting import formatTime
 from util.guilds import guild_tags_from_names
-from util.mappings import UI_EMOJI_MAP
+from util.mappings import UI_EMOJI_MAP, TIME_TRIALS, TIME_TRIAL_MEDALS
 from util.requests import fetch_player_busts, request
 
 
@@ -777,6 +778,103 @@ async def buildCompletionBoard(username: str, uuid: str, rows: list[tuple[str, i
     board.save(image, "PNG")
     image.seek(0)
     return discord.File(fp=image, filename="completion_board.png")
+
+def buildTimeTrialProfile(username, avatar, trials, ranks, aggregate, overallrank, complete, completion, bestmount, mountstatus, mapnames):
+    names = sorted(set(TIME_TRIALS) | set(trials) | set(mapnames))
+    font = ImageFont.truetype(_resolve_font_path(), 18)
+    small = ImageFont.truetype(_resolve_font_path(), 15)
+    title = ImageFont.truetype(_resolve_font_path(), 29)
+    large = ImageFont.truetype(_resolve_font_path(), 36)
+    background = (27, 31, 39)
+    panel = (40, 45, 55)
+    white = (237, 241, 245)
+    muted = (156, 169, 182)
+    cyan = (91, 225, 228)
+    medalcolors = {1: (100, 160, 255), 2: (235, 95, 95), 3: (248, 206, 93), 4: (248, 206, 93)}
+
+    def header(image, subtitle):
+        draw = ImageDraw.Draw(image)
+        draw.rounded_rectangle((14, 14, 886, 104), radius=12, fill=panel)
+        portrait = avatar.resize((72, 72))
+        image.paste(portrait, (25, 23), portrait)
+        draw.text((110, 29), username, font=title, fill=white)
+        draw.text((112, 67), subtitle, font=small, fill=muted)
+        return draw
+
+    overview = Image.new("RGBA", (900, 550), background)
+    draw = header(overview, "TIME TRIAL PROFILE  /  ACCOUNT BESTS")
+    draw.rounded_rectangle((14, 120, 570, 250), radius=12, fill=panel)
+    draw.text((34, 137), "OVERALL  /  TRACKED PLAYERS", font=small, fill=muted)
+    ranktext = f"#{overallrank:,}" if overallrank is not None else "Pending" if complete else "Unranked"
+    draw.text((34, 171), ranktext, font=large, fill=cyan)
+    draw.text((548, 183), formatTime(aggregate) if aggregate is not None else "--", font=title, fill=white, anchor="ra")
+    description = "Sum of all 19 account-best times" if aggregate is not None else "Awaiting tracker update" if complete else "Complete all 19 trials to rank"
+    draw.text((34, 224), description, font=small, fill=muted)
+
+    draw.rounded_rectangle((586, 120, 886, 250), radius=12, fill=panel)
+    draw.text((606, 137), "BEST MOUNT", font=small, fill=muted)
+    if bestmount:
+        for index, mount in enumerate(bestmount[0]):
+            x = 606 + index * 88
+            draw.text((x, 180), mount.title(), font=small, fill=white)
+    else:
+        draw.text((606, 170), "--", font=title, fill=cyan)
+    draw.text((606, 222), f"Avg rank #{bestmount[1]:.1f}" if bestmount else mountstatus, font=small, fill=muted)
+
+    draw.rounded_rectangle((14, 266, 570, 500), radius=12, fill=panel)
+    draw.text((34, 285), "TOP THREE TRACKED PLACEMENTS", font=small, fill=muted)
+    best = sorted(
+        (name for name in ranks if name in trials),
+        key=lambda name: (ranks[name], trials[name]["bestTime"], name),
+    )[:3]
+    for index in range(3):
+        y = 321 + index * 54
+        if index < len(best):
+            name = best[index]
+            draw.text((34, y), name, font=font, fill=white)
+            draw.text((433, y), f"#{ranks[name]:,}", font=font, fill=cyan, anchor="ra")
+            draw.text((548, y), formatTime(trials[name]["bestTime"]), font=font, fill=white, anchor="ra")
+        else:
+            draw.text((34, y), "--", font=font, fill=muted)
+
+    draw.rounded_rectangle((586, 266, 886, 394), radius=12, fill=panel)
+    draw.text((606, 285), "BEST MEDALS", font=small, fill=muted)
+    for index, medal in enumerate((4, 3, 2, 1)):
+        x = 611 + index * 67
+        count = sum(1 for result in trials.values() if result["medals"] == medal)
+        draw.text((x, 322), TIME_TRIAL_MEDALS[medal], font=font, fill=medalcolors[medal])
+        draw.text((x, 352), str(count), font=font, fill=white)
+
+    draw.rounded_rectangle((586, 410, 886, 500), radius=12, fill=panel)
+    draw.text((606, 426), "CHARACTER COMPLETIONS", font=small, fill=muted)
+    completiontext = f"{completion[0]:,} / {completion[1]:,}" if completion else "Unavailable"
+    draw.text((606, 455), completiontext, font=font, fill=white)
+    draw.text((17, 520), "Rankings cover tracked players; press the flag for trial details.", font=small, fill=muted)
+
+    detail = Image.new("RGBA", (900, 165 + len(names) * 32), background)
+    draw = header(detail, "TIME TRIALS  /  ACCOUNT BESTS")
+    draw.text((26, 120), "TRIAL", font=small, fill=muted)
+    draw.text((575, 120), "TIME", font=small, fill=muted, anchor="ra")
+    draw.text((730, 120), "TRACKED RANK", font=small, fill=muted, anchor="ra")
+    draw.text((854, 120), "MEDAL", font=small, fill=muted, anchor="ra")
+    for index, name in enumerate(names):
+        y = 149 + index * 32
+        draw.rounded_rectangle((14, y, 886, y + 29), radius=5, fill=panel if index % 2 == 0 else (34, 39, 48))
+        result = trials.get(name)
+        rank = ranks.get(name)
+        draw.text((26, y + 5), name, font=small, fill=white)
+        draw.text((575, y + 5), formatTime(result["bestTime"]) if result else "--", font=small, fill=white, anchor="ra")
+        ranktext = f"#{rank:,}" if rank is not None else "Pending" if result else "--"
+        draw.text((730, y + 5), ranktext, font=small, fill=cyan if rank is not None else muted, anchor="ra")
+        medal = result["medals"] if result else None
+        draw.text((854, y + 5), TIME_TRIAL_MEDALS.get(medal, "--"), font=small, fill=medalcolors.get(medal, muted), anchor="ra")
+
+    images = []
+    for image in (overview, detail):
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        images.append(buffer.getvalue())
+    return images
 
 
 class CompletionBoardView(discord.ui.View):
