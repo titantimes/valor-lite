@@ -9,11 +9,12 @@ from discord.ext import commands
 from pymysql import MySQLError
 
 from core.antispam import rate_limit_check
+from core.settings import SettingsManager
 from database import Database
-from util.board import buildTimeTrialProfile, get_player_avatar
+from util.board import buildTimeTrialProfile, build_board, get_player_avatar
 from util.embeds import ErrorEmbed, TextTableEmbed
 from util.formatting import formatTime
-from util.mappings import TIME_TRIALS, TIME_TRIAL_MEDALS, getMaxCharacters
+from util.mappings import TIME_TRIALS, TIME_TRIAL_MEDALS, UI_EMOJI_MAP, getMaxCharacters
 from util.requests import request
 from util.uuid import detect_uuid_or_name
 
@@ -84,6 +85,7 @@ class TimeTrialLeaderboardView(discord.ui.View):
         self.trial = trial
         self.count = count
         self.page = 0
+        self.isfancy = SettingsManager("user", userid).get("preferred_leaderboard_output_type") == "image"
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.userid:
@@ -122,34 +124,47 @@ class TimeTrialLeaderboardView(discord.ui.View):
             ]
             headers = ["Rank", "Player", "Time", "Medal"]
         pages = max(1, math.ceil(self.count / 10))
-        return TextTableEmbed(
+        footer = f"Tracked players only{' | All 19 trials required' if self.trial.casefold() == 'overall' else ''} | Page {self.page + 1}/{pages}"
+        if self.isfancy:
+            board = await build_board(
+                [value[1:] for value in values], 0,
+                value_headers=headers[2:], rank_values=[row["ranking"] for row in rows],
+            )
+            return {"content": f"{self.trial} - Time Trial | {footer}", "embed": None, "attachments": [board]}
+        embed = TextTableEmbed(
             headers, values,
             title=f"{self.trial} - Time Trial",
-            footer=f"Tracked players only{' | All 19 trials required' if self.trial.casefold() == 'overall' else ''} | Page {self.page + 1}/{pages}",
-            color=discord.Color.teal(),
+            footer=footer,
+            color=0x333333,
         )
+        return {"content": None, "embed": embed, "attachments": []}
 
     async def updatePage(self, interaction):
         await interaction.response.defer()
         try:
-            embed = await self.getPage()
+            message = await self.getPage()
         except (MySQLError, RuntimeError):
             logging.exception("Couldn't load the leaderboard page")
             return await interaction.followup.send(embed=ErrorEmbed("Couldn;t load the leaderboard"), ephemeral=True)
-        await interaction.edit_original_response(embed=embed, view=self)
+        await interaction.edit_original_response(**message, view=self)
 
-    @discord.ui.button(emoji="⬅️")
+    @discord.ui.button(emoji=UI_EMOJI_MAP["left_arrow"], row=1)
     async def previousPage(self, interaction: discord.Interaction, button: discord.ui.Button):
         if self.page == 0:
             return await interaction.response.send_message("You are already at the first page", ephemeral=True)
         self.page -= 1
         await self.updatePage(interaction)
 
-    @discord.ui.button(emoji="➡️")
+    @discord.ui.button(emoji=UI_EMOJI_MAP["right_arrow"], row=1)
     async def nextPage(self, interaction: discord.Interaction, button: discord.ui.Button):
         if (self.page + 1) * 10 >= self.count:
             return await interaction.response.send_message("You are at the last page.", ephemeral=True)
         self.page += 1
+        await self.updatePage(interaction)
+
+    @discord.ui.button(emoji=UI_EMOJI_MAP.get("newspaper", "📰"), row=1)
+    async def toggleTableView(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.isfancy = not self.isfancy
         await self.updatePage(interaction)
 
 class TimeTrial(commands.GroupCog, name="timetrial"):
@@ -169,11 +184,12 @@ class TimeTrial(commands.GroupCog, name="timetrial"):
                     "SELECT COUNT(*) AS total FROM time_trial_records WHERE trial_name = %s", (trial,)
                 )
             view = TimeTrialLeaderboardView(interaction.user.id, trial, count["total"])
-            embed = await view.getPage()
+            message = await view.getPage()
         except (MySQLError, RuntimeError):
             logging.exception("Couldn't load time trial leaderboard")
             return await interaction.followup.send(embed=ErrorEmbed("Couldn't load the time trial leaderboard."))
-        await interaction.followup.send(embed=embed, view=view)
+        attachments = message.pop("attachments")
+        await interaction.followup.send(**message, files=attachments, view=view)
 
     @leaderboard.autocomplete("trial")
     async def trialAutocomplete(self, interaction: discord.Interaction, current: str):
