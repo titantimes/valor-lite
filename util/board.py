@@ -425,17 +425,29 @@ async def build_warcount_board(
     end = start + 10
     sliced = data[start:end]
 
-    img = Image.open("assets/warcount_template.png")
+    template = Image.open("assets/warcount_template.png")
+    rowheight = {1: 150, 2: 100, 3: 78}.get(len(sliced), 58)
+    img = Image.new(template.mode, (template.width, 57 + rowheight * len(sliced)))
+    img.paste(template.crop((0, 0, template.width, 57)), (0, 0))
     draw = ImageDraw.Draw(img)
 
-    name_fontsize = 20
-    text_fontsize = 16
-    total_fontsize = 18
+    namesize = 28 if len(sliced) == 1 else 22 if len(sliced) <= 3 else 20
+    statsize = 22 if len(sliced) == 1 else 18 if len(sliced) <= 3 else 16
 
     font_path = _resolve_font_path()
-    name_font = ImageFont.truetype(font_path, name_fontsize)
-    text_font = ImageFont.truetype(font_path, text_fontsize)
-    total_font = ImageFont.truetype(font_path, total_fontsize)
+
+    def fitFont(size, values, width):
+        font = ImageFont.truetype(font_path, size)
+        while size > 1 and any(font.getlength(str(value)) > width for value in values):
+            size -= 1
+            font = ImageFont.truetype(font_path, size)
+        return font
+
+    namefont = fitFont(namesize, [row[1] for row in sliced], 220)
+    statfont = fitFont(statsize, [value for row in sliced for value in row[3:-1]], 52)
+    rankfont = fitFont(statsize + 2, [f"{row[0]}." for row in sliced], 54)
+    guildfont = fitFont(statsize + 2, [row[2] for row in sliced], 96)
+    totalfont = fitFont(statsize + 2, [row[-1] for row in sliced], template.width - 837)
 
     names = []
     for i in sliced:
@@ -446,12 +458,16 @@ async def build_warcount_board(
     else:
         await fetch_player_busts(names)
 
-    i = 1
-    for row in sliced:
-        y = ((57 * (i / 2)) + (59 * (i / 2))) + 27
+    for index, row in enumerate(sliced):
+        top = 57 + index * rowheight
+        source = 60 if index % 2 == 0 else 118
+        band = template.crop((0, source, template.width, source + 48))
+        img.paste(band.resize((template.width, rowheight - 5)), (0, top))
+        img.paste(template.crop((0, 109, template.width, 114)), (0, top + rowheight - 5))
+        y = top + (rowheight - 5) // 2
 
-        draw.text((62, y), f"{row[0]}.", "white", total_font, anchor="rm")
-        draw.text((153, y), row[1], "white", name_font, anchor="lm")
+        draw.text((62, y), f"{row[0]}.", "white", rankfont, anchor="rm")
+        draw.text((153, y), row[1], "white", namefont, anchor="lm")
 
         if is_guild_board:
             tag = tags[names.index(row[1])]
@@ -467,32 +483,31 @@ async def build_warcount_board(
                 model_img = Image.open(f"assets/unknown_model.png", 'r').convert("RGBA")
                 print(f"Error loading image: {e}")
 
-        model_img = model_img.resize((54, 54))
-        img.paste(model_img, (84, int(y) - 29), model_img.getchannel("A"))
+        modelsize = min(54, rowheight - 5)
+        model_img = model_img.resize((modelsize, modelsize))
+        img.paste(model_img, (84, y - modelsize // 2), model_img.getchannel("A"))
 
-        draw.text((445, y), row[2], "white", total_font, anchor="mm")
+        draw.text((445, y), row[2], "white", guildfont, anchor="mm")
 
         x = 0  # Offset for class warcount columns
 
         if "ARCHER" in listed_classes:
-            draw.text((532, y), str(row[3 + x]), "white", text_font, anchor="mm")
+            draw.text((532, y), str(row[3 + x]), "white", statfont, anchor="mm")
             x += 1
         if "WARRIOR" in listed_classes:
-            draw.text((593, y), str(row[3 + x]), "white", text_font, anchor="mm")
+            draw.text((593, y), str(row[3 + x]), "white", statfont, anchor="mm")
             x += 1
         if "MAGE" in listed_classes:
-            draw.text((658, y), str(row[3 + x]), "white", text_font, anchor="mm")
+            draw.text((658, y), str(row[3 + x]), "white", statfont, anchor="mm")
             x += 1
         if "ASSASSIN" in listed_classes:
-            draw.text((718, y), str(row[3 + x]), "white", text_font, anchor="mm")
+            draw.text((718, y), str(row[3 + x]), "white", statfont, anchor="mm")
             x += 1
         if "SHAMAN" in listed_classes:
-            draw.text((780, y), str(row[3 + x]), "white", text_font, anchor="mm")
+            draw.text((780, y), str(row[3 + x]), "white", statfont, anchor="mm")
             x += 1
 
-        draw.text((827, y), str(row[3 + x]), "white", total_font, anchor="lm")
-
-        i += 1
+        draw.text((827, y), str(row[3 + x]), "white", totalfont, anchor="lm")
 
     img_binary = io.BytesIO()
     img.save(img_binary, 'PNG')
