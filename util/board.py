@@ -808,10 +808,10 @@ def buildTimeTrialProfile(username, avatar, trials, ranks, aggregate, overallran
     overview = Image.new("RGBA", (900, 550), background)
     draw = header(overview, None)
     draw.rounded_rectangle((14, 120, 570, 250), radius=12, fill=panel)
-    ranktext = f"#{overallrank:,}" if overallrank is not None else "Pending" if complete else "Unranked"
+    ranktext = f"#{overallrank:,}" if overallrank is not None else "Pending" if complete else "Unranked" #mismatch check will maybe change how this is done
     draw.text((34, 151), ranktext, font=rankfont, fill=cyan, anchor="lt")
     draw.text((548, 157), formatTime(aggregate) if aggregate is not None else "--", font=large, fill=white, anchor="rt")
-    description = "Aggregate best times !!" if aggregate is not None else "Awaiting tracker update" if complete else "Complete all 19 trials to rank"
+    description = "Aggregate best times !!" if aggregate is not None else "Awaiting tracker update" if complete else f"Complete all {len(TIME_TRIALS)} trials to rank"
     draw.text((34, 224), description, font=small, fill=muted)
 
     draw.rounded_rectangle((586, 120, 886, 250), radius=12, fill=panel)

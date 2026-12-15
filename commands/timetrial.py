@@ -98,10 +98,11 @@ class TimeTrialLeaderboardView(discord.ui.View):
             rows = await Database.fetch(
                 "SELECT p.uuid, n.name, p.total_time, "
                 "(SELECT COUNT(*) + 1 FROM time_trial_totals faster "
-                "WHERE faster.total_time < p.total_time) AS ranking "
+                "WHERE faster.trial_count = p.trial_count AND faster.total_time < p.total_time) AS ranking "
                 "FROM time_trial_totals p LEFT JOIN uuid_name n ON n.uuid = p.uuid "
+                "WHERE p.trial_count = %s "
                 "ORDER BY p.total_time, p.uuid LIMIT %s OFFSET %s",
-                (10, self.page * 10),
+                (len(TIME_TRIALS), 10, self.page * 10),
             )
         else:
             rows = await Database.fetch(
@@ -124,7 +125,7 @@ class TimeTrialLeaderboardView(discord.ui.View):
             ]
             headers = ["Rank", "Player", "Time", "Medal"]
         pages = max(1, math.ceil(self.count / 10))
-        footer = f"Tracked players only{' | All 19 trials required' if self.trial.casefold() == 'overall' else ''} | Page {self.page + 1}/{pages}"
+        footer = f"Tracked players only{f' | All {len(TIME_TRIALS)} trials required' if self.trial.casefold() == 'overall' else ''} | Page {self.page + 1}/{pages}"
         if self.isfancy:
             board = await build_board(
                 [value[1:] for value in values], 0,
@@ -178,7 +179,10 @@ class TimeTrial(commands.GroupCog, name="timetrial"):
         await interaction.response.defer()
         try:
             if trial.casefold() == "overall":
-                count = await Database.fetchrow("SELECT COUNT(*) AS total FROM time_trial_totals")
+                count = await Database.fetchrow(
+                    "SELECT COUNT(*) AS total FROM time_trial_totals WHERE trial_count = %s",
+                    (len(TIME_TRIALS),),
+                )
             else:
                 count = await Database.fetchrow(
                     "SELECT COUNT(*) AS total FROM time_trial_records WHERE trial_name = %s", (trial,)
@@ -236,9 +240,10 @@ class TimeTrial(commands.GroupCog, name="timetrial"):
                 raise RuntimeError("Couldn't retrieve time trial rankings")
             overall = await Database.fetchrow(
                 "SELECT p.total_time, "
-                "(SELECT COUNT(*) + 1 FROM time_trial_totals faster WHERE faster.total_time < p.total_time) AS ranking "
-                "FROM time_trial_totals p WHERE p.uuid = %s",
-                (data["uuid"],),
+                "(SELECT COUNT(*) + 1 FROM time_trial_totals faster "
+                "WHERE faster.trial_count = p.trial_count AND faster.total_time < p.total_time) AS ranking "
+                "FROM time_trial_totals p WHERE p.uuid = %s AND p.trial_count = %s",
+                (data["uuid"], len(TIME_TRIALS)),
             )
         except (MySQLError, RuntimeError):
             logging.exception("Couldnt load time trial profile rankings")

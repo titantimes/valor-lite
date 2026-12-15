@@ -7,7 +7,7 @@ from core.antispam import rate_limit_check
 from util.embeds import ErrorEmbed
 from util.board import CompletionBoardView, buildCompletionBoard
 from util.requests import request
-from util.mappings import MAX_STATS, getMaxCharacters
+from util.mappings import MAX_STATS, TIME_TRIALS, getMaxCharacters
 
 async def get_colored_percentage(percent: float) -> str:
     green = "\033[1;32m"
@@ -71,7 +71,7 @@ async def show_total_progress(stats: dict, max_characters: int, rows: list = Non
     sections.append(await section("Gathering Mini-Quests", stats["Gathering Mini-Quests"], 110 * max_characters, green))
     sections.append(await section("Discoveries", stats["Discoveries"], (121 + 553) * max_characters, green))
     sections.append(await section("World Events", stats["World Events"], 70 * max_characters, green))
-    sections.append(await section("Time Trials", stats["Time Trials"], 19 * max_characters, green))
+    sections.append(await section("Time Trials", stats["Time Trials"], len(TIME_TRIALS) * max_characters, green))
     sections.append(await section("Lootruns", stats["Lootruns"], 8 * max_characters, green))
     sections.append(await section("Caves", stats["Caves"], 201 * max_characters, green))
     sections.append(await section("Unique Dungeons", stats["Unique Dungeon Completions"], 18 * max_characters, green))
